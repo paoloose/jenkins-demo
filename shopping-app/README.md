@@ -27,24 +27,22 @@ At startup each app container exports the catalog from its PostgreSQL instance, 
 ```mermaid
 flowchart LR
     Commit["Push to GitHub"] -->|Push webhook| Jenkins["Public HTTPS to Jenkins"]
-    Jenkins -->|Matches repository| Job["Jenkins job with GitHub trigger"]
-    Job -->|Checkout and build over SSH| Agent["Optional Docker build agent"]
-    Agent --> Image["Dev image"]
-    Image -->|Deploy or promote| Dev["Dev :8082"]
-    Image -->|Promote| QA["QA :8083"]
-    Image -->|Promote| Prod["Prod :8081"]
+    Jenkins -->|Matches repository| Job["shopping-deploy · Jenkinsfile"]
+    Job -->|Checkout and build over SSH| Agent["Docker build agent"]
+    Agent --> Image["Image tagged by commit SHA"]
+    Image -->|Automatic deploy| Dev["Dev :8082"]
+    Image -->|Manual promotion| QA["QA :8083"]
+    QA -->|Promote the same image| Prod["Prod :8081"]
     DevDB[("Dev PostgreSQL")] -->|Startup export| Dev
     QADB[("QA PostgreSQL")] -->|Startup export| QA
     ProdDB[("Prod PostgreSQL")] -->|Startup export| Prod
 ```
 
-GitHub sends push events to `https://jenkins.paoloose.site/github-webhook/`. To run a build on a push, connect the build agent and configure a Jenkins job for the repository. [Jenkins GitHub plugin](https://plugins.jenkins.io/github/)
+GitHub sends push events to `https://jenkins.paoloose.site/github-webhook/`. The `shopping-deploy` job reads [Jenkinsfile](../Jenkinsfile) from `main`, builds an image tagged by commit SHA, and deploys it to development. [Jenkins GitHub plugin](https://plugins.jenkins.io/github/)
 
-1. Set `JENKINS_AGENT_SSH_PUBKEY` in `.env` to the public part of an SSH key, then run `docker compose --profile ci-agent up -d --build --wait`.
-2. Add a Jenkins SSH node for host `jenkins-agent` and user `jenkins`, with remote root `/home/jenkins/agent`. Use the matching private key as a Jenkins credential and verify the SSH host key.
-3. Create a freestyle job for `https://github.com/paoloose/jenkins-demo.git` on branch `*/main`. Run it on the agent, enable **GitHub hook trigger for GITScm polling**, and use `docker compose build shopping-app-dev` as its build command.
+For promotion, use **Build with Parameters** and select `qa` or `prod`. Enter the full commit SHA of the dev build as `RELEASE_SHA`. Production requires that QA is already running the same image.
 
-Apply the newly built dev image from the workspace root with `docker compose up -d --no-build --wait shopping-app-dev`. To promote a tested image, retag `jenkins-demo-shopping-app:dev` as `jenkins-demo-shopping-app:qa` or `jenkins-demo-shopping-app:prod`, then run Compose with `--no-build --wait` for the matching app service.
+The controller connects to the Compose service `jenkins-agent` using its Jenkins-managed SSH credential. The [installation script](../jenkins-agent/install-pipeline.groovy) configures the job and node on a controller that has the GitHub, Git, Pipeline, SSH Build Agents, and SSH Credentials plugins. It expects the corresponding private key in `$JENKINS_HOME/shopping-pipeline-install/agent-key` and the agent's public SSH host key in `agent-host-key.pub` in the same directory. Run it once through `init.groovy.d`, then remove the startup script and temporary inputs.
 
 ## Develop the frontend
 
