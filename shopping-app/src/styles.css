@@ -33,6 +33,32 @@ h1, h2, h3, p { margin: 0; }
 }
 .button:hover { background: var(--accent); color: var(--ink); }
 
+.environment-ribbon {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 2;
+  width: 65px;
+  height: 65px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.environment-ribbon span {
+  position: absolute;
+  top: 13px;
+  left: -31px;
+  width: 108px;
+  padding-block: 3px;
+  transform: rotate(-45deg);
+  background: #1d5575;
+  color: #fff;
+  text-align: center;
+  font-size: 0.69rem;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+}
+.environment-ribbon--qa span { background: var(--accent); color: var(--ink); }
+.environment-ribbon--prod span { background: #1b583a; }
+
 .cart-toggle {
   display: grid;
   place-items: center;

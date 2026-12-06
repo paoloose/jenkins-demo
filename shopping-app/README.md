@@ -22,20 +22,46 @@ Each shopping environment has its own Compose network, data volume, and image ta
 
 At startup each app container exports the catalog from its PostgreSQL instance, then serves the React build and `catalog.json` with Nginx. Checkout runs in the browser. After editing catalog rows in PostgreSQL, restart the matching app service to refresh its export. PostgreSQL applies [the seed SQL](db/01-catalog.sql) on first initialization of each volume.
 
-## GitHub push and Docker build
+## Jenkins deployment and shopping environments
 
 ```mermaid
-flowchart LR
-    Commit["Push to GitHub"] -->|Push webhook| Jenkins["Public HTTPS to Jenkins"]
-    Jenkins -->|Matches repository| Job["shopping-deploy · Jenkinsfile"]
-    Job -->|Checkout and build over SSH| Agent["Docker build agent"]
-    Agent --> Image["Image tagged by commit SHA"]
-    Image -->|Automatic deploy| Dev["Dev :8082"]
-    Image -->|Manual promotion| QA["QA :8083"]
-    QA -->|Promote the same image| Prod["Prod :8081"]
-    DevDB[("Dev PostgreSQL")] -->|Startup export| Dev
-    QADB[("QA PostgreSQL")] -->|Startup export| QA
-    ProdDB[("Prod PostgreSQL")] -->|Startup export| Prod
+flowchart TB
+    Repo["GitHub · paoloose/jenkins-demo · main"]
+    Hook["HTTPS · jenkins.paoloose.site/github-webhook/"]
+    Manual["Build with Parameters<br/>TARGET: qa or prod · RELEASE_SHA: full commit SHA"]
+    Repo -->|Push event| Hook
+
+    subgraph CI["Jenkins network"]
+        Controller["Jenkins controller · local port 8080"]
+        Job["shopping-deploy · Jenkinsfile from main"]
+        Agent["jenkins-agent · node label shopping-docker"]
+        Controller -->|GitHub trigger polls Git SCM| Job
+        Job -->|SSH with Jenkins credential and pinned host key| Agent
+    end
+
+    Hook --> Controller
+    Manual --> Job
+    Agent -->|Docker socket · TARGET=dev on push| Build["Build and tag image git-COMMIT_SHA"]
+    Agent -->|Docker socket · manual QA or Prod| Promote["Find existing image by RELEASE_SHA"]
+    Build -->|Tag :dev and deploy with Compose| Dev
+    Promote -->|Tag :qa and deploy with Compose| QA
+    Promote -->|TARGET=prod| Gate{"Is QA running the same image ID?"}
+    QA -->|Running image ID| Gate
+    Gate -->|Yes · tag :prod and deploy with Compose| Prod
+    Gate -->|No| Stop["Promotion fails"]
+
+    subgraph DevEnv["Development network"]
+        Dev["shopping-app-dev · Nginx / React · 8082"]
+        DevDB[("shopping-db-dev · shopping-dev-data")] -->|Export catalog.json at startup| Dev
+    end
+    subgraph QAEnv["QA network"]
+        QA["shopping-app-qa · Nginx / React · 8083"]
+        QADB[("shopping-db-qa · shopping-qa-data")] -->|Export catalog.json at startup| QA
+    end
+    subgraph ProdEnv["Production network"]
+        Prod["shopping-app · Nginx / React · 8081"]
+        ProdDB[("shopping-db · shopping-data")] -->|Export catalog.json at startup| Prod
+    end
 ```
 
 GitHub sends push events to `https://jenkins.paoloose.site/github-webhook/`. The `shopping-deploy` job reads [Jenkinsfile](../Jenkinsfile) from `main`, builds an image tagged by commit SHA, and deploys it to development. [Jenkins GitHub plugin](https://plugins.jenkins.io/github/)

@@ -2,6 +2,13 @@
 set -eu
 
 web_root=/usr/share/nginx/html
+environment=${SHOPPING_ENV:-DEV}
+case "$environment" in
+    DEV|QA|PROD) ;;
+    *) echo "SHOPPING_ENV must be DEV, QA, or PROD" >&2; exit 1 ;;
+esac
+sed -i "s|<meta name=\"shopping-environment\" content=\"[^\"]*\">|<meta name=\"shopping-environment\" content=\"$environment\">|" "$web_root/index.html"
+
 catalog_file=$(mktemp "$web_root/catalog.XXXXXX")
 trap 'rm -f "$catalog_file"' EXIT
 

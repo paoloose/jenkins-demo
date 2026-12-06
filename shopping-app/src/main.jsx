@@ -4,6 +4,7 @@ import { exhibitPhotos, photoCredits } from './exhibit-photos.js';
 import './styles.css';
 
 const cartKey = 'atomic-archive-cart';
+const environment = document.querySelector('meta[name="shopping-environment"]').content;
 const number = new Intl.NumberFormat('en');
 const sorts = {
   chronology: (a, b) => a.year - b.year || a.display_order - b.display_order,
@@ -300,6 +301,19 @@ function ThankYou({ receipt }) {
   );
 }
 
+function CheckoutError() {
+  return (
+    <section className="confirmation page-content" lang="es" aria-labelledby="checkout-error-title">
+      <div className="confirmation-animation" aria-hidden="true">
+        <span className="confirmation-check">☹</span>
+      </div>
+      <h1 id="checkout-error-title" tabIndex={-1}>Oops, algo salió mal</h1>
+      <p>Tu carrito sigue guardado.</p>
+      <a className="button primary-button" href="#checkout">Volver al pago</a>
+    </section>
+  );
+}
+
 function App() {
   const [catalog, setCatalog] = useState(null);
   const [loadError, setLoadError] = useState(false);
@@ -307,7 +321,10 @@ function App() {
   const [receipt, setReceipt] = useState(null);
   const dialog = useRef(null);
   const hash = useLocationHash();
-  const screen = hash === '#checkout' ? 'checkout' : hash === '#thank-you' && receipt ? 'receipt' : 'catalog';
+  let screen = 'catalog';
+  if (hash === '#checkout') screen = 'checkout';
+  else if (hash === '#checkout-error') screen = 'checkout-error';
+  else if (hash === '#thank-you' && receipt) screen = 'receipt';
   const lines = (catalog ?? []).filter(exhibit => Object.hasOwn(cart, exhibit.id))
     .map(exhibit => ({ exhibit, quantity: cart[exhibit.id] }));
   const count = lines.reduce((sum, { quantity }) => sum + quantity, 0);
@@ -371,6 +388,11 @@ function App() {
 
   function placeOrder() {
     if (!count) return;
+    const simulateCheckoutFailure = true;
+    if (simulateCheckoutFailure) {
+      window.location.hash = '#checkout-error';
+      return;
+    }
     setReceipt({ count, subtotal });
     setCart({});
     window.location.replace('#thank-you');
@@ -378,10 +400,14 @@ function App() {
 
   return (
     <>
+      <div className={`environment-ribbon environment-ribbon--${environment.toLowerCase()}`}>
+        <span>{environment}</span>
+      </div>
       <CartToggle count={count} openCart={openCart} />
       <main className="shell">
         {screen === 'catalog' && <Catalog catalog={catalog} loadError={loadError} addToCart={addToCart} />}
         {screen === 'checkout' && <Checkout lines={lines} subtotal={subtotal} placeOrder={placeOrder} catalog={catalog} loadError={loadError} />}
+        {screen === 'checkout-error' && <CheckoutError />}
         {screen === 'receipt' && <ThankYou receipt={receipt} />}
       </main>
       <CartDrawer dialog={dialog} lines={lines} count={count} subtotal={subtotal} changeQuantity={changeQuantity} />

@@ -73,6 +73,7 @@ services:
     environment:
       <<: *shopping-app-env
       PGHOST: shopping-db
+      SHOPPING_ENV: PROD
     ports:
       - "${SHOPPING_BIND_ADDRESS:-0.0.0.0}:${SHOPPING_PROD_HTTP_PORT:-8081}:80"
     networks:
@@ -95,6 +96,7 @@ services:
     environment:
       <<: *shopping-app-env
       PGHOST: shopping-db-dev
+      SHOPPING_ENV: DEV
     ports:
       - "${SHOPPING_BIND_ADDRESS:-0.0.0.0}:${SHOPPING_DEV_HTTP_PORT:-8082}:80"
     networks:
@@ -117,6 +119,7 @@ services:
     environment:
       <<: *shopping-app-env
       PGHOST: shopping-db-qa
+      SHOPPING_ENV: QA
     ports:
       - "${SHOPPING_BIND_ADDRESS:-0.0.0.0}:${SHOPPING_QA_HTTP_PORT:-8083}:80"
     networks:
