@@ -1,0 +1,143 @@
+x-shopping-app: &shopping-app
+  build: ./shopping-app
+  restart: unless-stopped
+  environment: &shopping-app-env
+    PGDATABASE: "${SHOPPING_DB_NAME:-shopping}"
+    PGUSER: "${SHOPPING_DB_USER:-shopping}"
+    PGPASSWORD: "${SHOPPING_DB_PASSWORD:-shopping-demo}"
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://127.0.0.1/catalog.json"]
+    interval: 5s
+    timeout: 3s
+    retries: 6
+
+x-shopping-db: &shopping-db
+  image: postgres:16
+  restart: unless-stopped
+  environment:
+    POSTGRES_DB: "${SHOPPING_DB_NAME:-shopping}"
+    POSTGRES_USER: "${SHOPPING_DB_USER:-shopping}"
+    POSTGRES_PASSWORD: "${SHOPPING_DB_PASSWORD:-shopping-demo}"
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - >-
+        PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$$POSTGRES_USER"
+        -d "$$POSTGRES_DB" -Atc "SELECT to_regclass('public.exhibits') IS NOT NULL" | grep -qx t
+    interval: 2s
+    timeout: 5s
+    retries: 20
+
+services:
+  jenkins:
+    image: jenkins/jenkins:lts-jdk21
+    restart: unless-stopped
+    ports:
+      - "${JENKINS_BIND_ADDRESS:-127.0.0.1}:${JENKINS_HTTP_PORT:-8080}:8080"
+    networks:
+      - jenkins-network
+    volumes:
+      - jenkins-home:/var/jenkins_home
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  jenkins-agent:
+    profiles: ["ci-agent"]
+    build: ./jenkins-agent
+    depends_on:
+      jenkins:
+        condition: service_healthy
+    environment:
+      JENKINS_AGENT_SSH_PUBKEY: "${JENKINS_AGENT_SSH_PUBKEY:-}"
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+    networks:
+      - jenkins-network
+
+  shopping-app:
+    <<: *shopping-app
+    image: jenkins-demo-shopping-app:prod
+    depends_on:
+      shopping-db:
+        condition: service_healthy
+    environment:
+      <<: *shopping-app-env
+      PGHOST: shopping-db
+    ports:
+      - "${SHOPPING_BIND_ADDRESS:-0.0.0.0}:${SHOPPING_PROD_HTTP_PORT:-8081}:80"
+    networks:
+      - shopping-network
+
+  shopping-db:
+    <<: *shopping-db
+    volumes:
+      - shopping-data:/var/lib/postgresql/data
+      - &catalog-seed ./shopping-app/db/01-catalog.sql:/docker-entrypoint-initdb.d/01-catalog.sql:ro
+    networks:
+      - shopping-network
+
+  shopping-app-dev:
+    <<: *shopping-app
+    image: jenkins-demo-shopping-app:dev
+    depends_on:
+      shopping-db-dev:
+        condition: service_healthy
+    environment:
+      <<: *shopping-app-env
+      PGHOST: shopping-db-dev
+    ports:
+      - "${SHOPPING_BIND_ADDRESS:-0.0.0.0}:${SHOPPING_DEV_HTTP_PORT:-8082}:80"
+    networks:
+      - shopping-dev-network
+
+  shopping-db-dev:
+    <<: *shopping-db
+    volumes:
+      - shopping-dev-data:/var/lib/postgresql/data
+      - *catalog-seed
+    networks:
+      - shopping-dev-network
+
+  shopping-app-qa:
+    <<: *shopping-app
+    image: jenkins-demo-shopping-app:qa
+    depends_on:
+      shopping-db-qa:
+        condition: service_healthy
+    environment:
+      <<: *shopping-app-env
+      PGHOST: shopping-db-qa
+    ports:
+      - "${SHOPPING_BIND_ADDRESS:-0.0.0.0}:${SHOPPING_QA_HTTP_PORT:-8083}:80"
+    networks:
+      - shopping-qa-network
+
+  shopping-db-qa:
+    <<: *shopping-db
+    volumes:
+      - shopping-qa-data:/var/lib/postgresql/data
+      - *catalog-seed
+    networks:
+      - shopping-qa-network
+
+networks:
+  jenkins-network:
+  shopping-network:
+  shopping-dev-network:
+  shopping-qa-network:
+
+volumes:
+  jenkins-home:
+    name: "${JENKINS_HOME_VOLUME:-jenkins-demo-jenkins-home}"
+    external: ${JENKINS_HOME_EXTERNAL:-false}
+  shopping-data:
+  shopping-dev-data:
+  shopping-qa-data:
