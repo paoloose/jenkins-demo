@@ -388,11 +388,6 @@ function App() {
 
   function placeOrder() {
     if (!count) return;
-    const simulateCheckoutFailure = true;
-    if (simulateCheckoutFailure) {
-      window.location.hash = '#checkout-error';
-      return;
-    }
     setReceipt({ count, subtotal });
     setCart({});
     window.location.replace('#thank-you');
